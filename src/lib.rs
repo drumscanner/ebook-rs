@@ -103,6 +103,7 @@ pub mod sanitizer;
 pub mod search;
 pub mod section;
 pub mod stream_zip;
+pub mod streaming;
 pub mod sync;
 pub mod treesitter;
 pub mod txt;
@@ -188,6 +189,7 @@ pub use sanitizer::{
 pub use search::{SearchEngine, SearchResult};
 pub use section::{Section, TtsWordToken, inline_stylesheet_rules};
 pub use stream_zip::{ZipEntryLocation, ZipHeaderReader};
+pub use streaming::{MediaEntry, StreamingEpub, StreamingOptions};
 pub use sync::{KoreaderProgress, ReadingPosition, ReadingSession, SyncState, SyncedAnnotation};
 pub use treesitter::{ExtractedCodeBlock, SyntaxHighlightEngine, SyntaxNodeInfo, TreeSitterEngine};
 pub use txt::TxtBook;

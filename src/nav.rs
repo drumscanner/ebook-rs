@@ -368,12 +368,10 @@ pub fn parse_page_list_with_base(html_content: &str, nav_path: &str) -> Vec<Page
 }
 
 fn collect_element_text(node: &roxmltree::Node) -> String {
-    let direct = node.text().unwrap_or("").trim();
-    if !direct.is_empty() {
-        return direct.to_string();
-    }
     let mut parts = Vec::new();
-    for desc in node.descendants() {
+    // Only text nodes: `Node::text()` on an element returns its first text child, which would
+    // otherwise be visited a second time as its own node (`<a><em>X</em></a>` => "X X").
+    for desc in node.descendants().filter(|d| d.is_text()) {
         if let Some(t) = desc.text() {
             let trimmed = t.trim();
             if !trimmed.is_empty() {
@@ -418,18 +416,7 @@ fn parse_nav_list(ol_node: &roxmltree::Node, base_dir: &str, depth: usize) -> Ve
                         if let Some(i) = child.attribute("id") {
                             id = i.to_string();
                         }
-                        label = child.text().unwrap_or("").trim().to_string();
-                        if label.is_empty() {
-                            let mut texts = Vec::new();
-                            for sub in child.descendants() {
-                                if let Some(t) = sub.text()
-                                    && !t.trim().is_empty()
-                                {
-                                    texts.push(t.trim());
-                                }
-                            }
-                            label = texts.join(" ");
-                        }
+                        label = collect_element_text(&child);
                     }
                     "span" => {
                         if label.is_empty() {
@@ -465,4 +452,34 @@ fn parse_nav_list(ol_node: &roxmltree::Node, base_dir: &str, depth: usize) -> Ve
     }
 
     points
+}
+
+#[cfg(test)]
+mod collect_text_tests {
+    use super::collect_element_text;
+
+    #[test]
+    fn nested_markup_is_not_duplicated() {
+        let doc = roxmltree::Document::parse("<a><em>Prologue</em></a>").unwrap();
+        assert_eq!(collect_element_text(&doc.root_element()), "Prologue");
+        let doc = roxmltree::Document::parse("<a>ONE <em>Are We</em> <b>Born</b></a>").unwrap();
+        assert_eq!(collect_element_text(&doc.root_element()), "ONE Are We Born");
+    }
+}
+
+#[cfg(test)]
+mod nav_label_tests {
+    use super::parse_nav_xhtml;
+
+    #[test]
+    fn nav_labels_with_nested_markup() {
+        let html = r#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+<nav epub:type="toc"><ol>
+<li><a href="p.xhtml"><em>Prologue</em></a></li>
+<li><a href="c1.xhtml">ONE <em>Are We</em> <b>Born</b></a></li>
+</ol></nav></body></html>"#;
+        let pts = parse_nav_xhtml(html, "xhtml/nav.xhtml").unwrap();
+        let labels: Vec<_> = pts.iter().map(|p| p.label.as_str()).collect();
+        assert_eq!(labels, ["Prologue", "ONE Are We Born"]);
+    }
 }
