@@ -213,6 +213,9 @@ fn parse_metadata_node(
     unique_identifier_id: Option<&str>,
 ) -> Result<(), String> {
     let mut primary_identifier: Option<String> = None;
+    // (index into metadata.credits, element id) so `<meta refines="#id" property="role">` can be applied afterwards.
+    let mut credit_ids: Vec<(usize, String)> = Vec::new();
+    let mut refined_roles: Vec<(String, String)> = Vec::new();
     for child in node.children() {
         if !child.is_element() {
             continue;
@@ -231,14 +234,24 @@ fn parse_metadata_node(
                     }
                 }
             }
-            "creator" => {
+            "creator" | "contributor" => {
                 if !text.is_empty() {
-                    metadata.creators.push(text);
-                }
-            }
-            "contributor" => {
-                if !text.is_empty() {
-                    metadata.contributors.push(text);
+                    let contributor = name == "contributor";
+                    // EPUB 2: opf:role attribute (any namespace prefix).
+                    let role = child
+                        .attributes()
+                        .find(|a| a.name() == "role")
+                        .map(|a| a.value().trim().to_ascii_lowercase())
+                        .filter(|r| !r.is_empty());
+                    if let Some(id) = child.attribute("id") {
+                        credit_ids.push((metadata.credits.len(), id.to_string()));
+                    }
+                    metadata.credits.push(crate::metadata::Credit { name: text.clone(), role, contributor });
+                    if contributor {
+                        metadata.contributors.push(text);
+                    } else {
+                        metadata.creators.push(text);
+                    }
                 }
             }
             "publisher" => {
@@ -289,6 +302,12 @@ fn parse_metadata_node(
                         metadata.series_index = Some(idx);
                     }
                 }
+                if child.attribute("property") == Some("role")
+                    && let Some(target) = child.attribute("refines")
+                    && !text.is_empty()
+                {
+                    refined_roles.push((target.trim_start_matches('#').to_string(), text.to_ascii_lowercase()));
+                }
                 if let Some(property) = child.attribute("property") {
                     metadata
                         .meta_properties
@@ -309,6 +328,12 @@ fn parse_metadata_node(
                 }
             }
             _ => {}
+        }
+    }
+
+    for (target, role) in refined_roles {
+        if let Some((idx, _)) = credit_ids.iter().find(|(_, id)| *id == target) {
+            metadata.credits[*idx].role = Some(role);
         }
     }
 

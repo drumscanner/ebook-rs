@@ -37,6 +37,21 @@ pub struct Metadata {
     pub direction: PageProgressionDirection,
     pub meta_properties: AHashMap<String, String>,
     pub accessibility: AccessibilityMetadata,
+    /// Creators and contributors with their MARC relator role when the package states one
+    /// (`<meta refines="#id" property="role">nrt</meta>` or EPUB 2 `opf:role="nrt"`).
+    /// `creators` / `contributors` keep the plain names for existing callers.
+    #[serde(default)]
+    pub credits: Vec<Credit>,
+}
+
+/// One `dc:creator` / `dc:contributor` entry with its role.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Credit {
+    pub name: String,
+    /// MARC relator code, lowercase: `aut` (author), `nrt` (narrator), `trl`, `ill`, `edt`, … `None` if unstated.
+    pub role: Option<String>,
+    /// `true` for `dc:contributor`, `false` for `dc:creator`.
+    pub contributor: bool,
 }
 
 impl Metadata {

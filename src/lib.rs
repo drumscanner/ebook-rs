@@ -160,6 +160,7 @@ pub use media_overlay::{
     SmilTextRef,
 };
 pub use metadata::{
+    Credit,
     AccessibilityMetadata, GuideItem, ManifestItem, Metadata, PageProgressionDirection, SpineItem,
 };
 pub use mobi::{MobiBook, decompress_palmdoc};

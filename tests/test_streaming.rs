@@ -60,3 +60,40 @@ fn streams_media_without_loading_it() {
     assert!(epub.read_media_range("OEBPS/a.mp4", audio.len() as u64, 10).unwrap().is_empty());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn creator_roles_are_parsed() {
+    let dir = std::env::temp_dir().join(format!("ebook-rs-roles-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("r.epub");
+    let f = std::fs::File::create(&path).unwrap();
+    let mut z = zip::ZipWriter::new(f);
+    let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    z.start_file("mimetype", o).unwrap();
+    z.write_all(b"application/epub+zip").unwrap();
+    z.start_file("META-INF/container.xml", o).unwrap();
+    z.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+    z.start_file("c.opf", o).unwrap();
+    z.write_all(br##"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" xmlns:opf="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title><dc:identifier id="id">x</dc:identifier><dc:language>en</dc:language>
+<dc:creator id="a">Ann Author</dc:creator><meta refines="#a" property="role" scheme="marc:relators">aut</meta>
+<dc:creator id="n">Nick Narrator</dc:creator><meta refines="#n" property="role" scheme="marc:relators">NRT</meta>
+<dc:creator opf:role="ill">Ivy Illustrator</dc:creator><dc:creator>Plain Person</dc:creator>
+</metadata><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"##).unwrap();
+    z.start_file("c1.xhtml", o).unwrap();
+    z.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>x</p></body></html>"#).unwrap();
+    z.finish().unwrap();
+
+    let epub = StreamingEpub::open(Arc::new(ebook_rs::pool::FileByteSource::new(&path)), &StreamingOptions::default()).unwrap();
+    let credits: Vec<(String, Option<String>)> = epub.book.metadata().credits.iter().map(|c| (c.name.clone(), c.role.clone())).collect();
+    assert_eq!(
+        credits,
+        [
+            ("Ann Author".to_string(), Some("aut".to_string())),
+            ("Nick Narrator".to_string(), Some("nrt".to_string())),
+            ("Ivy Illustrator".to_string(), Some("ill".to_string())),
+            ("Plain Person".to_string(), None),
+        ]
+    );
+    assert_eq!(epub.book.metadata().creators.len(), 4);
+    std::fs::remove_dir_all(&dir).ok();
+}
